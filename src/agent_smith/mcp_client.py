@@ -1,31 +1,25 @@
 import json
 from contextlib import AsyncExitStack
 from typing import Optional
+from abc import ABC, abstractmethod
 
+from mcp.client.streamable_http import (
+    streamable_http_client,
+)
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from mcp.types import TextContent, Tool
+from mcp.shared.exceptions import MCPError
+from mcp.types import PaginatedRequestParams, TextContent, Tool
 
 
 class MCPClientError(Exception):
     """Raised when an MCP client operation fails."""
 
 
-class StdioMCPClient:
-    """Persistent client connected to an MCP stdio server."""
+class BaseMCPClient(ABC):
+    """Common interface for persistent MCP clients."""
 
-    def __init__(
-        self,
-        command: str,
-        args: list[str],
-        env: Optional[dict[str, str]] = None,
-    ) -> None:
-        self.server_parameters = StdioServerParameters(
-            command=command, # chemin vers executable python du env
-            args=args,  # fichier a executer (ici mcp_tools_mbpp.py)
-            env=env, # variables d'env, comme la task pr exemple
-        )
-
+    def __init__(self) -> None:
         self._exit_stack: Optional[
             AsyncExitStack
         ] = None
@@ -34,48 +28,15 @@ class StdioMCPClient:
             ClientSession
         ] = None
 
+    @abstractmethod
     async def connect(self) -> None:
-        """Launch the server and initialize the MCP session."""
+         """Connect to the MCP server."""
 
-        if self._session is not None:
-            return
-
-        exit_stack = AsyncExitStack()
-
-        try:
-            read_stream, write_stream = ( # lancement serveur
-                await exit_stack.enter_async_context(
-                    stdio_client(
-                        self.server_parameters
-                    )
-                )
-            )
-
-            session = (
-                await exit_stack.enter_async_context(
-                    ClientSession(
-                        read_stream,
-                        write_stream,
-                    )
-                )
-            )
-
-            await session.initialize() # poignee de main serveur client
-
-        except Exception as error: # gestion erreurs
-            await exit_stack.aclose()
-
-            raise MCPClientError(
-                f"Cannot connect to MCP server: {error}"
-            ) from error
-
-        self._exit_stack = exit_stack
-        self._session = session
 
 
 
     async def close(self) -> None:
-        """Close the session and stop the stdio server."""
+        """Close the MCP session and connection."""
 
         if self._exit_stack is not None:
             await self._exit_stack.aclose()
@@ -101,9 +62,17 @@ class StdioMCPClient:
         """Return all tools exposed by the server."""
 
         session = self._get_session()
-        result = await session.list_tools()
-
-        return list(result.tools)
+        tools: list[Tool] = []
+        params = None
+        try:
+            while True:
+                result = await session.list_tools(params=params)
+                tools.extend(result.tools)
+                if result.next_cursor is None:
+                    return tools
+                params = PaginatedRequestParams(cursor=result.next_cursor)
+        except MCPError as error:
+            raise MCPClientError(f"Cannot list MCP tools: {error}") from error
 
 
 
@@ -116,10 +85,10 @@ class StdioMCPClient:
 
         session = self._get_session()
 
-        result = await session.call_tool( # appel du tool "name"
-            name,
-            arguments,
-        )
+        try:
+            result = await session.call_tool(name, arguments)
+        except MCPError as error:
+            raise MCPClientError(f"MCP tool '{name}' failed: {error}") from error
 
         text_parts = [ # extraction reponse
             block.text
@@ -172,7 +141,7 @@ class StdioMCPClient:
         return "\n\n".join(sections)
 
 
-    async def __aenter__(self) -> "StdioMCPClient":
+    async def __aenter__(self) -> "BaseMCPClient":
         """Connect when entering an async with block."""
 
         await self.connect()
@@ -188,3 +157,106 @@ class StdioMCPClient:
         """Close when leaving an async with block."""
 
         await self.close()
+
+class StdioMCPClient(BaseMCPClient):
+    """Persistent client connected to an MCP stdio server."""
+
+    def __init__(
+        self,
+        command: str,
+        args: list[str],
+        env: Optional[dict[str, str]] = None,
+    ) -> None:
+        super().__init__()
+
+        self.server_parameters = StdioServerParameters(
+            command=command,
+            args=args,
+            env=env,
+        )
+
+    async def connect(self) -> None:
+        """Launch and connect to an MCP stdio server."""
+
+        if self._session is not None:
+            return
+
+        exit_stack = AsyncExitStack()
+
+        try:
+            read_stream, write_stream = (
+                await exit_stack.enter_async_context(
+                    stdio_client(
+                        self.server_parameters
+                    )
+                )
+            )
+
+            session = (
+                await exit_stack.enter_async_context(
+                    ClientSession(
+                        read_stream,
+                        write_stream,
+                    )
+                )
+            )
+
+            await session.initialize()
+
+        except Exception as error:
+            await exit_stack.aclose()
+
+            raise MCPClientError(
+                f"Cannot connect to MCP stdio server: "
+                f"{error}"
+            ) from error
+
+        self._exit_stack = exit_stack
+        self._session = session
+
+
+class StreamableHTTPMCPClient(BaseMCPClient):
+    """Persistent client connected to an HTTP MCP server."""
+
+    def __init__(self, url: str) -> None:
+        super().__init__()
+        self.url = url
+
+    async def connect(self) -> None:
+        """Connect to a Streamable HTTP MCP server."""
+
+        if self._session is not None:
+            return
+
+        exit_stack = AsyncExitStack()
+
+        try:
+            read_stream, write_stream = (
+                await exit_stack.enter_async_context(
+                    streamable_http_client(
+                        self.url
+                    )
+                )
+            )
+
+            session = (
+                await exit_stack.enter_async_context(
+                    ClientSession(
+                        read_stream,
+                        write_stream,
+                    )
+                )
+            )
+
+            await session.initialize()
+
+        except Exception as error:
+            await exit_stack.aclose()
+
+            raise MCPClientError(
+                f"Cannot connect to HTTP MCP server: "
+                f"{error}"
+            ) from error
+
+        self._exit_stack = exit_stack
+        self._session = session

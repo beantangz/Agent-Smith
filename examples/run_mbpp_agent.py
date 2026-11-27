@@ -10,6 +10,7 @@ from agent_smith.openai_compatible_client import (
 )
 from agent_smith.sandbox.executor import Sandbox
 from agent_smith.task_loader import load_mbpp_task
+from agent_smith.sandbox.config import SandboxConfig
 
 
 async def main() -> None:
@@ -49,7 +50,10 @@ async def main() -> None:
     async with mcp_client:
         sandbox = Sandbox(
             mcp_client=mcp_client,
-            timeout_seconds=15.0,
+            config=SandboxConfig(
+                max_execution_time_seconds=5.0,
+                max_memory_mb=512,
+            ),
         )
 
         agent = MBPPAgent(

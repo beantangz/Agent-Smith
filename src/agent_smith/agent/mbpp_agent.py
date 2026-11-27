@@ -14,6 +14,7 @@ from agent_smith.agent.action_validator import (
     validate_agent_action,
 )
 from agent_smith.llm_client import LLMClient
+from agent_smith.mcp_client import MCPClientError
 from agent_smith.output_models import SolutionOutput, StepMetrics
 from agent_smith.prompts import (
     MBPP_SYSTEM_PROMPT,
@@ -55,6 +56,28 @@ class MBPPAgent:
         total_input_tokens = 0
         total_output_tokens = 0
         total_requests = 0
+
+        try:
+            tools_manual = await asyncio.wait_for(
+                self.sandbox.build_tools_manual(),
+                timeout=self.timeout_seconds,
+            )
+        except (MCPClientError, asyncio.TimeoutError) as error:
+            detail = str(error) or "Discovery timed out"
+            return self._build_result(
+                task=task,
+                success=False,
+                solution="",
+                steps=steps,
+                total_requests=total_requests,
+                total_input_tokens=total_input_tokens,
+                total_output_tokens=total_output_tokens,
+                start_time=start_time,
+                error=f"MCP tool discovery failed: {detail}",
+            )
+
+        if tools_manual:
+            user_prompt += f"\n\nConnected MCP tools:\n{tools_manual}"
 
         for iteration in range(1, self.max_iterations + 1): # boucle principale de l'agent, chaque iteration = une requete au LLM
             elapsed_time = time.monotonic() - start_time

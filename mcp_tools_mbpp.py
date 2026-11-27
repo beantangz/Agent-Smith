@@ -3,6 +3,7 @@ import subprocess
 import sys
 import json
 import re
+import argparse
 
 from mcp.server import MCPServer
 
@@ -44,7 +45,7 @@ def _build_test_script(
         "            f'Test {index}: FAILED - '\n"
         "            f'{type(error).__name__}: {error}'\n"
         "        )\n\n"
-        "print(f'Summary: {passed}/{len(tests)} tests passed')\n"
+        "print(f'Summary: {passed}/{len(tests)} tests passed')\n"\
     )
 
 def _make_result(
@@ -171,5 +172,49 @@ def run_tests(solution: str) -> str:
     return _run_tests_impl(solution)
 
 
+def main() -> None:
+    """Start the MBPP MCP server."""
+
+    parser = argparse.ArgumentParser(
+        description="Agent Smith MBPP MCP server"
+    )
+
+    parser.add_argument(
+        "--transport",
+        choices=[
+            "stdio",
+            "streamable-http",
+        ],
+        default="stdio",
+        help="MCP transport to use",
+    )
+
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="HTTP server host",
+    )
+
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="HTTP server port",
+    )
+
+    args = parser.parse_args()
+
+    if args.transport == "stdio": # si connexion stdio, on lance le serveur mcp avec le transport stdio
+        mcp.run(transport="stdio")
+        return
+
+    mcp.run( # sinon on lance le serveur mcp avec le transport streamable-http
+        transport="streamable-http",
+        host=args.host,
+        port=args.port,
+        streamable_http_path="/mcp",
+    )
+
+
 if __name__ == "__main__":
-    mcp.run(transport="stdio") # lance le serveur
+    main()

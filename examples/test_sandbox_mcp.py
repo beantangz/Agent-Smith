@@ -4,6 +4,7 @@ from pathlib import Path
 
 from agent_smith.mcp_client import StdioMCPClient
 from agent_smith.sandbox.executor import Sandbox
+from agent_smith.sandbox.config import SandboxConfig
 
 
 async def main() -> None:
@@ -34,8 +35,11 @@ final_answer(solution)
 
     async with client:
         sandbox = Sandbox(
-            mcp_client=client,
-            timeout_seconds=15.0,
+            mcp_client=mcp_client,
+            config=SandboxConfig(
+                max_execution_time_seconds=2.0,
+                max_memory_mb=512,
+            ),
         )
 
         result = await sandbox.execute(generated_code)

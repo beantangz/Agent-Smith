@@ -65,6 +65,9 @@ class FakeSandbox:
     def __init__(self) -> None:
         self.executed_codes: list[str] = []
 
+    async def build_tools_manual(self) -> str:
+        return ""
+
     async def execute(
         self,
         code: str,
@@ -270,6 +273,11 @@ final_answer(solution)
     )
 
     assert (
-        "The final answer was rejected"
+    '"passed": false'
+    in result.steps[-1].sandbox_output
+    )
+
+    assert (
+        "Some tests failed"
         in result.steps[-1].sandbox_output
     )

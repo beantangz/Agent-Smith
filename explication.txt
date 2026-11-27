@@ -29,8 +29,13 @@ Demande : 2 → 1 → 3 → 4
 Résultat : 4 → 3 → 1 → 2
 
 
+Ce qui se passe sur un appel à run_tests
+Au démarrage, le client lance le serveur. stdio veut dire qu’ils communiquent par l’entrée et la sortie standard du sous-processus. Aucun port HTTP n’est nécessaire pour cette communication.
+L’agent présente les outils au modèle dans sa requête à OpenRouter. Il peut récupérer leurs noms et leurs schémas auprès du serveur via le client MCP.
+Le modèle demande run_tests avec des arguments. Ton agent lit cette demande et appelle le client MCP, qui la transmet au serveur.
+Le serveur exécute run_tests, qui fait tourner les tests dans la sandbox. Le résultat remonte au client, puis à l’agent.
+L’agent renvoie le résultat au modèle. Par exemple, face à un AssertionError, le modèle peut modifier sa solution et demander un nouvel appel à run_tests.
+
 
 
 Run test Wrapper ????????????
-
-Pourquoi ne pas faire des threads ??????????

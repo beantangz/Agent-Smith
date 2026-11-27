@@ -1,8 +1,15 @@
 from agent_smith.sandbox.executor import Sandbox
+from agent_smith.sandbox.config import SandboxConfig
+
 
 
 def main() -> None:
-    sandbox = Sandbox(timeout_seconds=2.0)
+    sandbox = Sandbox(
+        config=SandboxConfig(
+            max_execution_time_seconds=2.0,
+            max_memory_mb=512,
+        )
+    )
 
     code = """
 print("Beginning execution")
