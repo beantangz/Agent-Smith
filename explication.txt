@@ -37,5 +37,18 @@ Le serveur exécute run_tests, qui fait tourner les tests dans la sandbox. Le r�
 L’agent renvoie le résultat au modèle. Par exemple, face à un AssertionError, le modèle peut modifier sa solution et demander un nouvel appel à run_tests.
 
 
+SWE bench :
 
-Run test Wrapper ????????????
+L'image docker de l'etat du depot a corriger est lancer par le processus parent dans un conteneur, le llm recoit le ticket disant quelle est le pb et quelles 
+fonctions (mcp tools) il peut utiliser.
+Supposons que le ticket mentionne export_csv. Le premier tour se déroule ainsi.
+
+1. Le LLM demande une recherche : Il demande avec print(search_code("export_csv", "*.py")).
+
+2. Agent Smith exécute le code dans la sandbox. La sandbox transmet l’appel au serveur MCP de search_code (tool mcp). 
+Le serveur lance la recherche dans le container avec docker exec dans /testbed. et le resultat et remit dans le prompt pour un deuxieme appel au LLM
+
+3. Au deuxième appel, le LLM voit ce résultat. Agent Smith l’ajoute au prompt sous Observation:. Le modèle sait maintenant quel fichier lire et peut demander print(read_file("reports/export.py", 35, 55)).
+ Il recevra ces lignes à l’appel suivant. [Ajout de l’observation (line 162)](/home/mleineku/spe/gitAgentSmith/src/agent_smith/agent/swebench_agent.py:162)
+
+Si le ticket indique déjà le chemin du fichier, le modèle peut demander read_file dès le premier tour. Le tour 1 contient la première exploration dans Docker. Le tour 2 est le premier appel où le modèle peut voir le résultat de cette exploration.
