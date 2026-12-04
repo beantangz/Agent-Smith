@@ -28,6 +28,10 @@ Flux :
 Demande : 2 → 1 → 3 → 4
 Résultat : 4 → 3 → 1 → 2
 
+MBPP :
+
+Resoudre des problemes pythons basique. Le llm a acces a des batteries de tests qu'il doit passer (tool mcp : run_test) pour valider la tache. Puis de la soumettre avec final_answer
+
 
 Ce qui se passe sur un appel à run_tests
 Au démarrage, le client lance le serveur. stdio veut dire qu’ils communiquent par l’entrée et la sortie standard du sous-processus. Aucun port HTTP n’est nécessaire pour cette communication.
@@ -39,14 +43,30 @@ L’agent renvoie le résultat au modèle. Par exemple, face à un AssertionErro
 
 SWE bench :
 
-L'image docker de l'etat du depot a corriger est lancer par le processus parent dans un conteneur, le llm recoit le ticket disant quelle est le pb et quelles 
-fonctions (mcp tools) il peut utiliser.
-Supposons que le ticket mentionne export_csv. Le premier tour se déroule ainsi.
+/testbed = depot au commit de depart
 
-1. Le LLM demande une recherche : Il demande avec print(search_code("export_csv", "*.py")).
+Le but est que le llm fournisse un git_patch (changement git) de la version du depot initial avec la correction des pb definit dans le ticket.
+Le depot n'est pas fournit au LLM, il est dans un container docker separer, le LLM peut interagir avec le depot seulement en utilisant les outils mcp(run_test, edit_file, search_code,...).
+Le llm n'a acces que au ticket qui lui ai fournit lui indiquant la tache, et au retour des appels mcp.
+
+Trajet :
+Le llm demande au processus parent de l'agent d'exec un code python, qui le transmet a sa sandbox et l'exec dans un process separer,
+ qui transmet les appels mcp au server mcp, qui transmet et compile dans docker, puis retoune les resultats au llm
+
+les outils mcp sont dans : mcp_tools_swebench.py
+
+L'image docker (avec l'environnement dans lequel le depot doit fonctionner, et le code du depot) est lancer dans un conteneur par le processus parent, et on transmet 
+au llm le ticket (pas le repot a corriger) disant quelle est le pb et quelles fonctions (mcp tools) il peut utiliser.
+Le llm a acces au tool : run_test qui lance les test qui doivent etre valider pour que la tache soit success
+A partir du retour de ces tests et du tickets initial, il decide quoi faire (quelles appels mcp faire)
+
+Supposons que le ticket mentionne export_csv. Le premier tour se déroule ainsi : (le llm ne voit pas le code, il peut juste utiliser les tools mcp)
+
+1. Le LLM demande une recherche : Il demande avec print(search_code("export_csv", "*.py")). 
 
 2. Agent Smith exécute le code dans la sandbox. La sandbox transmet l’appel au serveur MCP de search_code (tool mcp). 
 Le serveur lance la recherche dans le container avec docker exec dans /testbed. et le resultat et remit dans le prompt pour un deuxieme appel au LLM
+Le code du llm est compiler dans la sandbox, les appel au mcp sont transmit et compiler dans docker
 
 3. Au deuxième appel, le LLM voit ce résultat. Agent Smith l’ajoute au prompt sous Observation:. Le modèle sait maintenant quel fichier lire et peut demander print(read_file("reports/export.py", 35, 55)).
  Il recevra ces lignes à l’appel suivant. [Ajout de l’observation (line 162)](/home/mleineku/spe/gitAgentSmith/src/agent_smith/agent/swebench_agent.py:162)
